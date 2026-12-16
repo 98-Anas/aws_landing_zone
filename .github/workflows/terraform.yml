@@ -1,47 +1,95 @@
-name: Terraform CI/CD
+name: Terraform
 
+# Plans run on pull requests. Changes are applied only when someone starts this
+# workflow by hand (Actions > Terraform > Run workflow) and picks "apply".
+# Nothing runs on push. Set the repository variable TF_STATE_BUCKET to the state
+# bucket that remote_state_S3.sh created (terraform-state-<account id>).
 on:
-  push:
-    branches:
-      - dev
-      - prod
+  pull_request:
+    branches: [main]
     paths:
-      - 'environments/**'
-      - 'modules/**'
+      - "environments/**"
+      - ".github/workflows/terraform.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        type: choice
+        options: [dev, prod]
+        required: true
+      action:
+        description: plan only, or plan then apply
+        type: choice
+        options: [plan, apply]
+        default: plan
+
+permissions:
+  contents: read
 
 jobs:
-  terraform:
-    name: Terraform
+  check:
+    name: Format and validate
     runs-on: ubuntu-latest
-    environment: 
-      name: ${{ github.ref_name }}
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~1.17"
+      - run: terraform fmt -check -recursive
+      - name: Validate each environment
+        run: |
+          for env in environments/dev environments/prod; do
+            terraform -chdir="$env" init -backend=false -input=false
+            terraform -chdir="$env" validate
+          done
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v2
+  plan:
+    name: Plan ${{ matrix.environment }}
+    needs: check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, prod]
+    defaults:
+      run:
+        working-directory: environments/${{ matrix.environment }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~1.17"
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
+      - run: terraform init -input=false -backend-config=backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+      - run: terraform plan -input=false -lock=false
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v2
-
-      - name: Terraform Init
-        run: terraform init
-        working-directory: environments/${{ github.ref_name }}
-
-      - name: Terraform Format
-        run: terraform fmt -check -recursive
-
-      - name: Terraform Plan
-        run: terraform plan
-        working-directory: environments/${{ github.ref_name }}
-
-      - name: Terraform Apply
-        if: github.ref == 'refs/heads/prod'
-        run: terraform apply -auto-approve
-        working-directory: environments/${{ github.ref_name }}
+  apply:
+    name: ${{ inputs.action }} ${{ inputs.environment }}
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Add required reviewers to these GitHub environments to get an approval step before apply.
+    environment: ${{ inputs.environment }}
+    concurrency: terraform-${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: environments/${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~1.17"
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+      - run: terraform init -input=false -backend-config=backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+      - run: terraform plan -input=false -out=tfplan
+      - if: inputs.action == 'apply'
+        run: terraform apply -input=false tfplan

@@ -48,3 +48,5 @@ Thumbs.db
 
 # Local override files
 terraform.override.tf
+# Python
+__pycache__/

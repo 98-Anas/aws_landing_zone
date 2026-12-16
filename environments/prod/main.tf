@@ -13,6 +13,7 @@ module "compute" {
   public_subnet_ids = module.networking.public_subnet_ids
   environment       = var.environment
   instance_count    = var.instance_count
+  ssh_cidr_blocks   = var.ssh_cidr_blocks
 }
 
 module "logging" {

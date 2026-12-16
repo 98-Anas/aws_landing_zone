@@ -8,11 +8,13 @@ module "networking" {
 
 
 module "compute" {
-  source             = "../modules/compute"
-  vpc_id             = module.networking.vpc_id
-  public_subnet_ids  = module.networking.public_subnet_ids
-  environment        = var.environment
-  instance_count     = 1 # Free tier allows 750 hours/month of t2.micro
+  source            = "../modules/compute"
+  aws_region        = var.aws_region
+  vpc_id            = module.networking.vpc_id
+  public_subnet_ids = module.networking.public_subnet_ids
+  environment       = var.environment
+  instance_count    = var.instance_count # Free tier allows 750 hours/month of t2.micro
+  ssh_cidr_blocks   = var.ssh_cidr_blocks
 }
 
 module "logging" {
