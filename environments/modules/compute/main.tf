@@ -36,6 +36,10 @@ resource "aws_instance" "web" {
   subnet_id              = var.public_subnet_ids[count.index % length(var.public_subnet_ids)]
   vpc_security_group_ids = [aws_security_group.ec2.id]
 
+  metadata_options {
+    http_tokens = "required" # IMDSv2 only
+  }
+
   tags = {
     Name = "${var.environment}-web-${count.index + 1}"
   }
@@ -46,7 +50,7 @@ data "aws_ami" "ubuntu" {
 
   filter {
     name   = "name"
-    values = ["ubuntu/images/hvm-ssd/ubuntu-focal-20.04-amd64-server-*"]
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
   }
 
   filter {

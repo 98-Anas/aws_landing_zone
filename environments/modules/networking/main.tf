@@ -22,6 +22,9 @@ resource "aws_subnet" "public" {
   cidr_block        = var.public_subnet_cidrs[count.index]
   availability_zone = "${var.aws_region}${var.azs[count.index]}"
 
+  # Instances in these public subnets need a public IP to use the internet gateway.
+  map_public_ip_on_launch = true
+
   tags = {
     Name = "${var.environment}-public-${count.index + 1}"
   }
