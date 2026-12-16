@@ -1,2 +1,4 @@
 # Copy to terraform.tfvars (git ignores it) to override the defaults in variables.tf.
 instance_count = 1
+# SSH stays closed unless you list ranges, e.g. your own IP:
+# ssh_cidr_blocks = ["203.0.113.10/32"]
